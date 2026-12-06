@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { UseForceUpdateConfig, UseForceUpdateReturn } from './types';
-import { isUpdateRequired, openAppStore } from './utils';
+import { compareVersions, isUpdateRequired, openAppStore } from './utils';
 
 export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateReturn => {
-    const {
-        fetchVersionData,
-        currentVersion,
-        onForceUpdateDetected,
-        onOptionalUpdateAvailable,
-        onError,
-        checkOnAppForeground = true,
-    } = config;
+    const { checkOnAppForeground = true } = config;
+
+    // Always holds the latest config, so manualCheck can stay stable (no deps)
+    // even when the caller passes inline functions that change every render.
+    const configRef = useRef(config);
+    configRef.current = config;
 
     const [shouldForceUpdate, setShouldForceUpdate] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
@@ -21,6 +19,14 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
      * Check if app needs updating
      */
     const manualCheck = useCallback(async () => {
+        const {
+            fetchVersionData,
+            currentVersion,
+            onForceUpdateDetected,
+            onOptionalUpdateAvailable,
+            onError,
+        } = configRef.current;
+
         setIsLoading(true);
         setError(null);
 
@@ -38,8 +44,8 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
             // Trigger callbacks
             if (needsUpdate) {
                 onForceUpdateDetected?.(versionData);
-            } else if (versionData.versionNumber !== currentVersion) {
-                // Update available but not forced
+            } else if (compareVersions(versionData.versionNumber, currentVersion) > 0) {
+                // Newer version available but not forced
                 onOptionalUpdateAvailable?.(versionData);
             }
         } catch (err) {
@@ -50,7 +56,7 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
         } finally {
             setIsLoading(false);
         }
-    }, [fetchVersionData, currentVersion, onForceUpdateDetected, onOptionalUpdateAvailable, onError]);
+    }, []);
 
     /**
      * Set up app lifecycle listener

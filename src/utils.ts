@@ -1,10 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
-import { VersionCheckResponse } from './types';
 
-/**
- * Get store URLs for opening the app store
- */
+
 export const getStoreUrls = () => {
     const webUrl = Platform.select({
         android: Constants.expoConfig?.android?.playStoreUrl || '',
@@ -27,13 +24,31 @@ export const getStoreUrls = () => {
     };
 };
 
-/**
- * Compare versions and determine if update is required
- * @param remoteVersion - Version from API (e.g., "2.0.0")
- * @param currentVersion - Current installed version (e.g., "1.0.0")
- * @param isForceUpdate - Whether this is a force update
- * @returns true if app needs to update
- */
+
+export const compareVersions = (a: string, b: string): -1 | 0 | 1 => {
+    const parse = (version: string): number[] =>
+        version
+            .trim()
+            .split(/[-+]/)[0]
+            .split('.')
+            .map((piece) => parseInt(piece, 10) || 0);
+
+    const partsA = parse(a);
+    const partsB = parse(b);
+    const length = Math.max(partsA.length, partsB.length);
+
+    for (let i = 0; i < length; i++) {
+        const pieceA = partsA[i] ?? 0;
+        const pieceB = partsB[i] ?? 0;
+        if (pieceA !== pieceB) {
+            return pieceA < pieceB ? -1 : 1;
+        }
+    }
+
+    return 0;
+};
+
+
 export const isUpdateRequired = (
     remoteVersion: string,
     currentVersion: string,
@@ -43,9 +58,8 @@ export const isUpdateRequired = (
         return false;
     }
 
-    // Simple version comparison (assumes semantic versioning)
-    // For "1.0.0" vs "2.0.0", this checks if they're different
-    return remoteVersion.trim() !== currentVersion.trim();
+    // Only force an update when the remote version is higher than the installed one
+    return compareVersions(remoteVersion, currentVersion) > 0;
 };
 
 /**
