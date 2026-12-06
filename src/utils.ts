@@ -1,77 +1,100 @@
 import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
-import { VersionCheckResponse } from './types';
+import { buildStoreUrls, getMissingStoreUrlMessage } from './store';
+import type { StoreOptions } from './types';
+import { isNewerVersion } from './version';
 
 /**
- * Get store URLs for opening the app store
+ * Get the store links for the current platform.
+ * Reads Platform.OS and the Expo config, then lets buildStoreUrls do the work.
  */
-export const getStoreUrls = () => {
-    const webUrl = Platform.select({
-        android: Constants.expoConfig?.android?.playStoreUrl || '',
-        ios: Constants.expoConfig?.ios?.appStoreUrl || '',
-    }) as string;
-
-    if (Platform.OS === 'android') {
-        const packageName = Constants.expoConfig?.android?.package;
-        return {
-            nativeUrl: packageName ? `market://details?id=${packageName}` : undefined,
-            webUrl,
-        };
-    }
-
-    // iOS
-    const appStoreId = webUrl?.match(/id(\d+)/)?.[1];
-    return {
-        nativeUrl: appStoreId ? `itms-apps://apps.apple.com/app/id${appStoreId}` : undefined,
-        webUrl,
-    };
-};
+export const getStoreUrls = (options?: StoreOptions) =>
+    buildStoreUrls({
+        platform: Platform.OS,
+        expoConfig: Constants.expoConfig,
+        iosAppId: options?.iosAppId,
+        androidPackage: options?.androidPackage,
+        storeUrl: options?.storeUrl,
+    });
 
 /**
- * Compare versions and determine if update is required
- * @param remoteVersion - Version from API (e.g., "2.0.0")
- * @param currentVersion - Current installed version (e.g., "1.0.0")
- * @param isForceUpdate - Whether this is a force update
- * @returns true if app needs to update
+ * True only for a force update whose remote version is higher than the installed one.
  */
 export const isUpdateRequired = (
     remoteVersion: string,
     currentVersion: string,
     isForceUpdate: boolean
 ): boolean => {
-    if (!remoteVersion || !currentVersion || !isForceUpdate) {
+    if (!isForceUpdate) {
         return false;
     }
 
-    // Simple version comparison (assumes semantic versioning)
-    // For "1.0.0" vs "2.0.0", this checks if they're different
-    return remoteVersion.trim() !== currentVersion.trim();
+    // Only force an update when the remote version is higher than the installed one
+    return isNewerVersion(remoteVersion, currentVersion);
+};
+
+export const DEFAULT_FETCH_TIMEOUT_MS = 10000;
+
+/**
+ * Turn the fetchTimeoutMs option into the value actually used.
+ * Unset, 0, negative and NaN fall back to the default. Infinity means "no timeout".
+ */
+export const resolveFetchTimeout = (value?: number): number =>
+    typeof value === 'number' && value > 0 ? value : DEFAULT_FETCH_TIMEOUT_MS;
+
+/**
+ * Resolve with `promise`, or reject with an Error if it takes longer than `ms`.
+ * The timer is always cleared once the promise settles. Infinity disables the timeout.
+ */
+export const withTimeout = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
+    if (!Number.isFinite(ms)) return promise;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        // setTimeout overflows (fires at once) above 2^31 - 1 ms
+        timer = setTimeout(
+            () => reject(new Error(`Version check timed out after ${ms}ms`)),
+            Math.min(ms, 2147483647)
+        );
+    });
+
+    try {
+        return await Promise.race([promise, timeout]);
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
 };
 
 /**
- * Open the app store
+ * console.log in development only, so nothing is printed in a production build.
+ * `__DEV__` is a React Native global; the typeof check keeps this safe in Node and tests.
  */
-export const openAppStore = async (): Promise<void> => {
-    const { nativeUrl, webUrl } = getStoreUrls();
+export const debugLog = (...args: unknown[]): void => {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.log(...args);
+    }
+};
+
+/**
+ * Open the app store. Options are optional: anything missing is read from the Expo config.
+ */
+export const openAppStore = async (options?: StoreOptions): Promise<void> => {
+    const { nativeUrl, webUrl } = getStoreUrls(options);
 
     if (nativeUrl) {
         try {
             await Linking.openURL(nativeUrl);
             return;
         } catch (error) {
-            console.log('Failed to open store app, falling back to web URL', error);
+            debugLog('Failed to open store app, falling back to web URL', error);
         }
     }
 
     if (webUrl) {
-        try {
-            await Linking.openURL(webUrl);
-            return;
-        } catch (error) {
-            console.log('Failed to open store', error);
-            throw error;
-        }
+        // If this fails, the rejection reaches the caller
+        await Linking.openURL(webUrl);
+        return;
     }
 
-    throw new Error('No store URL available for your platform');
+    throw new Error(getMissingStoreUrlMessage(Platform.OS));
 };

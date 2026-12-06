@@ -18,7 +18,8 @@
   ],
   "scripts": {
     "build": "tsc",
-    "prepublishOnly": "npm run build"
+    "test": "jest",
+    "prepublishOnly": "npm test && npm run build"
   },
   "keywords": [
     "react-native",
@@ -30,17 +31,26 @@
   "author": "Muhammad Umer",
   "license": "MIT",
   "peerDependencies": {
-    "react": "^16.0.0 || ^17.0.0 || ^18.0.0",
-    "react-native": "^0.60.0 || ^0.70.0 || ^0.71.0",
-    "expo-constants": "^13.0.0 || ^14.0.0"
+    "expo-constants": ">=13.0.0",
+    "react": ">=17.0.0",
+    "react-native": ">=0.65.0"
   },
   "devDependencies": {
-    "typescript": "^5.0.0",
+    "@types/jest": "^30.0.0",
     "@types/react": "^18.0.0",
-    "@types/react-native": "^0.70.0"
+    "expo-constants": "^14.5.1",
+    "jest": "^30.5.2",
+    "react": "18.2.0",
+    "react-native": "^0.71.19",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.0.0"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/MohammadUmer526/expo-app-force-update.git"
+  },
+  "homepage": "https://github.com/MohammadUmer526/expo-app-force-update#readme",
+  "bugs": {
+    "url": "https://github.com/MohammadUmer526/expo-app-force-update/issues"
   }
 }
