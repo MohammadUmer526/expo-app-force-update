@@ -1,28 +1,20 @@
 import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
+import { buildStoreUrls, getMissingStoreUrlMessage } from './store';
+import type { StoreOptions } from './types';
 
-
-export const getStoreUrls = () => {
-    const webUrl = Platform.select({
-        android: Constants.expoConfig?.android?.playStoreUrl || '',
-        ios: Constants.expoConfig?.ios?.appStoreUrl || '',
-    }) as string;
-
-    if (Platform.OS === 'android') {
-        const packageName = Constants.expoConfig?.android?.package;
-        return {
-            nativeUrl: packageName ? `market://details?id=${packageName}` : undefined,
-            webUrl,
-        };
-    }
-
-    // iOS
-    const appStoreId = webUrl?.match(/id(\d+)/)?.[1];
-    return {
-        nativeUrl: appStoreId ? `itms-apps://apps.apple.com/app/id${appStoreId}` : undefined,
-        webUrl,
-    };
-};
+/**
+ * Get the store links for the current platform.
+ * Reads Platform.OS and the Expo config, then lets buildStoreUrls do the work.
+ */
+export const getStoreUrls = (options?: StoreOptions) =>
+    buildStoreUrls({
+        platform: Platform.OS,
+        expoConfig: Constants.expoConfig,
+        iosAppId: options?.iosAppId,
+        androidPackage: options?.androidPackage,
+        storeUrl: options?.storeUrl,
+    });
 
 
 export const compareVersions = (a: string, b: string): -1 | 0 | 1 => {
@@ -95,10 +87,10 @@ export const withTimeout = async <T>(promise: Promise<T>, ms: number): Promise<T
 };
 
 /**
- * Open the app store
+ * Open the app store. Options are optional: anything missing is read from the Expo config.
  */
-export const openAppStore = async (): Promise<void> => {
-    const { nativeUrl, webUrl } = getStoreUrls();
+export const openAppStore = async (options?: StoreOptions): Promise<void> => {
+    const { nativeUrl, webUrl } = getStoreUrls(options);
 
     if (nativeUrl) {
         try {
@@ -119,5 +111,5 @@ export const openAppStore = async (): Promise<void> => {
         }
     }
 
-    throw new Error('No store URL available for your platform');
+    throw new Error(getMissingStoreUrlMessage(Platform.OS));
 };

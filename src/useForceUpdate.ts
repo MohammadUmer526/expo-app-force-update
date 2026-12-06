@@ -108,6 +108,16 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
         return promise;
     }, []);
 
+    /**
+     * Open the store using the ids / link given to the hook, so they never have to be
+     * passed twice. Takes no arguments on purpose: it is often used as `onPress={openAppStore}`,
+     * which would otherwise hand it the press event.
+     */
+    const openStore = useCallback((): Promise<void> => {
+        const { iosAppId, androidPackage, storeUrl } = configRef.current;
+        return openAppStore({ iosAppId, androidPackage, storeUrl });
+    }, []);
+
     // Only a positive, finite number enables the interval check.
     // Unset, 0, negative, NaN and Infinity are ignored.
     const intervalMs =
@@ -152,7 +162,7 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
         shouldForceUpdate,
         isLoading,
         error,
-        openAppStore,
+        openAppStore: openStore,
         manualCheck,
     };
 };

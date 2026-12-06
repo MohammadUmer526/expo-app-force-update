@@ -11,9 +11,31 @@ export interface VersionCheckResponse {
 }
 
 /**
+ * Where to send users to update. All optional: anything missing is read
+ * from the Expo config (ios.appStoreUrl, android.package, android.playStoreUrl).
+ */
+export interface StoreOptions {
+    /**
+     * Numeric App Store id, e.g. "123456789" (an "id" prefix is accepted too)
+     */
+    iosAppId?: string | number;
+
+    /**
+     * Android package name, e.g. "com.example.app"
+     */
+    androidPackage?: string;
+
+    /**
+     * Explicit store link. Replaces the web link on every platform, so use
+     * Platform.select if iOS and Android need different links.
+     */
+    storeUrl?: string;
+}
+
+/**
  * Configuration options for useForceUpdate hook
  */
-export interface UseForceUpdateConfig {
+export interface UseForceUpdateConfig extends StoreOptions {
     /**
      * Function that fetches version data from your API
      * Should return VersionCheckResponse

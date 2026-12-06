@@ -123,8 +123,10 @@ Your API should return this format:
 | `onError`                   | `(error) => void`                     | Optional | Callback on error                                |
 | `checkOnAppForeground`      | `boolean`                             | `true`   | Re-check when app comes to foreground            |
 | `checkIntervalMs`           | `number`                              | Disabled | Re-check every N ms while mounted. Unset, `0` or negative values turn it off |
-
 | `fetchTimeoutMs`            | `number`                              | `10000`  | Give up on `fetchVersionData` after N ms and report a timeout error through `onError`. `Infinity` disables the timeout |
+| `iosAppId`                  | `string \| number`                    | From Expo config | Numeric App Store id, e.g. `"123456789"` (an `id` prefix is accepted) |
+| `androidPackage`            | `string`                              | From Expo config | Android package name, e.g. `"com.example.app"` |
+| `storeUrl`                  | `string`                              | From Expo config | Explicit store link. Replaces the web link on every platform |
 
 A check always runs once when the hook mounts. `checkOnAppForeground` and `checkIntervalMs` only control the re-checks after that.
 
@@ -137,8 +139,50 @@ Only one check runs at a time. If the mount, foreground, interval or a `manualCh
 | `shouldForceUpdate` | `boolean`             | Whether update is required     |
 | `isLoading`         | `boolean`             | Currently checking for updates |
 | `error`             | `Error \| null`       | Last error, if any             |
-| `openAppStore`      | `() => Promise<void>` | Open app store (native or web) |
+| `openAppStore`      | `() => Promise<void>` | Open app store (native or web), using the store options passed to the hook |
 | `manualCheck`       | `() => Promise<void>` | Manually trigger version check |
+
+### Store links
+
+`openAppStore` needs to know which app to open. By default it reads `ios.appStoreUrl`, `android.package` and `android.playStoreUrl` from your Expo config. If those aren't set, pass the ids to the hook once and `openAppStore` uses them:
+
+```typescript
+const { shouldForceUpdate, openAppStore } = useForceUpdate({
+  fetchVersionData,
+  currentVersion: Constants.expoConfig?.version ?? "0.0.0",
+  iosAppId: "123456789",
+  androidPackage: "com.example.app",
+});
+
+<Button title="Update" onPress={openAppStore} />;
+```
+
+For each platform the link is taken from the first of these that is set:
+
+| Link                | Order                                                                         |
+| ------------------- | ----------------------------------------------------------------------------- |
+| Web link            | `storeUrl`, the Expo config store URL, then a link built from the id / package |
+| iOS app id          | `iosAppId`, then the id inside `storeUrl`, then the id inside `ios.appStoreUrl` |
+| Android package     | `androidPackage`, then `android.package`                                      |
+
+The native store app is tried first (`itms-apps://` on iOS, `market://` on Android) and the web link is the fallback. `storeUrl` is a single string, so one value can't serve both platforms. If iOS and Android need different links, pick one per platform:
+
+```typescript
+import { Platform } from "react-native";
+
+useForceUpdate({
+  fetchVersionData,
+  currentVersion,
+  storeUrl: Platform.select({
+    ios: "https://apps.apple.com/app/id123456789",
+    android: "https://play.google.com/store/apps/details?id=com.example.app",
+  }),
+});
+```
+
+If no link can be built, `openAppStore` rejects with an error that names the option to set, for example `No App Store URL available. Pass iosAppId (or storeUrl) to useForceUpdate or openAppStore, or set ios.appStoreUrl in your Expo config.`
+
+You can also call the standalone `openAppStore({ iosAppId, androidPackage, storeUrl })` outside the hook. All three options are optional there too.
 
 ## Examples
 
