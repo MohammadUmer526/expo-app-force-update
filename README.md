@@ -124,7 +124,11 @@ Your API should return this format:
 | `checkOnAppForeground`      | `boolean`                             | `true`   | Re-check when app comes to foreground            |
 | `checkIntervalMs`           | `number`                              | Disabled | Re-check every N ms while mounted. Unset, `0` or negative values turn it off |
 
+| `fetchTimeoutMs`            | `number`                              | `10000`  | Give up on `fetchVersionData` after N ms and report a timeout error through `onError`. `Infinity` disables the timeout |
+
 A check always runs once when the hook mounts. `checkOnAppForeground` and `checkIntervalMs` only control the re-checks after that.
+
+Only one check runs at a time. If the mount, foreground, interval or a `manualCheck()` call fires while a check is already running, no second request is sent. The call returns the running check's promise, so `await manualCheck()` resolves when that check finishes. Results are dropped if the component unmounts before the check finishes.
 
 ## Return Values
 

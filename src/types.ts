@@ -47,6 +47,12 @@ export interface UseForceUpdateConfig {
     checkIntervalMs?: number;
 
     /**
+     * Give up on fetchVersionData after N milliseconds and report it through onError
+     * (default: 10000). Unset, 0 or negative values use the default; Infinity disables the timeout.
+     */
+    fetchTimeoutMs?: number;
+
+    /**
      * Whether to re-check each time the app returns to the foreground (default: true).
      * The check on mount always runs, whatever this is set to.
      */

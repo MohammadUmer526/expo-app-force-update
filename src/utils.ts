@@ -62,6 +62,38 @@ export const isUpdateRequired = (
     return compareVersions(remoteVersion, currentVersion) > 0;
 };
 
+export const DEFAULT_FETCH_TIMEOUT_MS = 10000;
+
+/**
+ * Turn the fetchTimeoutMs option into the value actually used.
+ * Unset, 0, negative and NaN fall back to the default. Infinity means "no timeout".
+ */
+export const resolveFetchTimeout = (value?: number): number =>
+    typeof value === 'number' && value > 0 ? value : DEFAULT_FETCH_TIMEOUT_MS;
+
+/**
+ * Resolve with `promise`, or reject with an Error if it takes longer than `ms`.
+ * The timer is always cleared once the promise settles. Infinity disables the timeout.
+ */
+export const withTimeout = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
+    if (!Number.isFinite(ms)) return promise;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        // setTimeout overflows (fires at once) above 2^31 - 1 ms
+        timer = setTimeout(
+            () => reject(new Error(`Version check timed out after ${ms}ms`)),
+            Math.min(ms, 2147483647)
+        );
+    });
+
+    try {
+        return await Promise.race([promise, timeout]);
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
+};
+
 /**
  * Open the app store
  */

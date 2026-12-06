@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { UseForceUpdateConfig, UseForceUpdateReturn } from './types';
-import { compareVersions, isUpdateRequired, openAppStore } from './utils';
+import {
+    compareVersions,
+    isUpdateRequired,
+    openAppStore,
+    resolveFetchTimeout,
+    withTimeout,
+} from './utils';
 
 export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateReturn => {
     const { checkOnAppForeground = true, checkIntervalMs } = config;
@@ -15,47 +21,91 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<Error | null>(null);
 
+    // False once the component has unmounted, so a slow fetch can't update state
+    // or fire callbacks afterwards. Re-set to true on mount for StrictMode's re-run.
+    const isMountedRef = useRef(true);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
+
+    // The check that is currently running, if any
+    const inFlightRef = useRef<Promise<void> | null>(null);
+
     /**
-     * Check if app needs updating
+     * Check if app needs updating.
+     * If a check is already running (mount, foreground, interval or an earlier
+     * manual call), no second fetch is started. The caller gets the running
+     * check's promise, so `await manualCheck()` still resolves only once it's done.
      */
-    const manualCheck = useCallback(async () => {
-        const {
-            fetchVersionData,
-            currentVersion,
-            onForceUpdateDetected,
-            onOptionalUpdateAvailable,
-            onError,
-        } = configRef.current;
+    const manualCheck = useCallback((): Promise<void> => {
+        if (inFlightRef.current) return inFlightRef.current;
 
-        setIsLoading(true);
-        setError(null);
-
-        try {
-            const versionData = await fetchVersionData();
-
-            const needsUpdate = isUpdateRequired(
-                versionData.versionNumber,
+        const run = async () => {
+            const {
+                fetchVersionData,
                 currentVersion,
-                versionData.isForceUpdate
-            );
+                onForceUpdateDetected,
+                onOptionalUpdateAvailable,
+                onError,
+                fetchTimeoutMs,
+            } = configRef.current;
 
-            setShouldForceUpdate(needsUpdate);
-
-            // Trigger callbacks
-            if (needsUpdate) {
-                onForceUpdateDetected?.(versionData);
-            } else if (compareVersions(versionData.versionNumber, currentVersion) > 0) {
-                // Newer version available but not forced
-                onOptionalUpdateAvailable?.(versionData);
+            if (isMountedRef.current) {
+                setIsLoading(true);
+                setError(null);
             }
-        } catch (err) {
-            const error = err instanceof Error ? err : new Error(String(err));
-            setError(error);
-            onError?.(error);
-            console.log('Force update check failed:', error);
-        } finally {
-            setIsLoading(false);
-        }
+
+            try {
+                const versionData = await withTimeout(
+                    fetchVersionData(),
+                    resolveFetchTimeout(fetchTimeoutMs)
+                );
+
+                if (!isMountedRef.current) return;
+
+                const needsUpdate = isUpdateRequired(
+                    versionData.versionNumber,
+                    currentVersion,
+                    versionData.isForceUpdate
+                );
+
+                setShouldForceUpdate(needsUpdate);
+
+                // Trigger callbacks
+                if (needsUpdate) {
+                    onForceUpdateDetected?.(versionData);
+                } else if (compareVersions(versionData.versionNumber, currentVersion) > 0) {
+                    // Newer version available but not forced
+                    onOptionalUpdateAvailable?.(versionData);
+                }
+            } catch (err) {
+                const error = err instanceof Error ? err : new Error(String(err));
+                console.log('Force update check failed:', error);
+
+                if (!isMountedRef.current) return;
+
+                setError(error);
+                onError?.(error);
+            } finally {
+                if (isMountedRef.current) {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        const promise = run();
+        inFlightRef.current = promise;
+
+        // Free the slot once the check settles (success, error or timeout)
+        const release = () => {
+            if (inFlightRef.current === promise) inFlightRef.current = null;
+        };
+        promise.then(release, release);
+
+        return promise;
     }, []);
 
     // Only a positive, finite number enables the interval check.
