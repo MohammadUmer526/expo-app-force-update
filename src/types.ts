@@ -63,7 +63,7 @@ export interface UseForceUpdateConfig extends StoreOptions {
     onError?: (error: Error) => void;
 
     /**
-     * Re-check every N milliseconds while the hook is mounted.
+     * Re-check every N milliseconds while the hook is mounted and the app is in the foreground.
      * Disabled when unset, 0, negative or not a finite number (default: disabled)
      */
     checkIntervalMs?: number;

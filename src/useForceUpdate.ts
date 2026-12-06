@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { UseForceUpdateConfig, UseForceUpdateReturn } from './types';
 import {
-    compareVersions,
+    debugLog,
     isUpdateRequired,
     openAppStore,
     resolveFetchTimeout,
     withTimeout,
 } from './utils';
+import { isNewerVersion } from './version';
 
 export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateReturn => {
     const { checkOnAppForeground = true, checkIntervalMs } = config;
@@ -77,13 +78,13 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
                 // Trigger callbacks
                 if (needsUpdate) {
                     onForceUpdateDetected?.(versionData);
-                } else if (compareVersions(versionData.versionNumber, currentVersion) > 0) {
+                } else if (isNewerVersion(versionData.versionNumber, currentVersion)) {
                     // Newer version available but not forced
                     onOptionalUpdateAvailable?.(versionData);
                 }
             } catch (err) {
                 const error = err instanceof Error ? err : new Error(String(err));
-                console.log('Force update check failed:', error);
+                debugLog('Force update check failed:', error);
 
                 if (!isMountedRef.current) return;
 
@@ -148,12 +149,18 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
     }, [manualCheck, checkOnAppForeground]);
 
     /**
-     * Check every `checkIntervalMs` milliseconds while the hook is mounted
+     * Check every `checkIntervalMs` milliseconds while the hook is mounted.
+     * Ticks that fire while the app is in the background are skipped; the
+     * foreground check (or the next tick) picks the update up instead.
      */
     useEffect(() => {
         if (intervalMs === undefined) return;
 
-        const timer = setInterval(manualCheck, intervalMs);
+        const timer = setInterval(() => {
+            if (AppState.currentState === 'active') {
+                manualCheck();
+            }
+        }, intervalMs);
 
         return () => clearInterval(timer);
     }, [manualCheck, intervalMs]);

@@ -9,7 +9,7 @@ A React Native hook for checking and prompting app updates. **Backend-agnostic**
 - ✅ Works with any backend API
 - ✅ TypeScript support
 - ✅ Easy integration with Sentry, toast notifications, etc.
-- ✅ Zero dependencies
+- ✅ No runtime dependencies (expo-constants is a peer dependency)
 - ✅ Lightweight (~14 KB)
 
 ## Installation
@@ -25,6 +25,7 @@ yarn add expo-app-force-update
 ### Basic Example
 
 ```typescript
+import { View, Text, Button } from 'react-native';
 import { useForceUpdate } from 'expo-app-force-update';
 import Constants from 'expo-constants';
 
@@ -53,9 +54,12 @@ export function AppUpdateChecker() {
 }
 ```
 
+If `currentVersion` is empty (for example when `Constants.expoConfig?.version` is missing), no update is reported: neither a force update nor `onOptionalUpdateAvailable`.
+
 ### With Callbacks & Error Handling
 
 ```typescript
+import { View, Text, Button } from 'react-native';
 import { useForceUpdate } from 'expo-app-force-update';
 import Constants from 'expo-constants';
 
@@ -122,7 +126,7 @@ Your API should return this format:
 | `onOptionalUpdateAvailable` | `(data) => void`                      | Optional | Callback when optional update is available       |
 | `onError`                   | `(error) => void`                     | Optional | Callback on error                                |
 | `checkOnAppForeground`      | `boolean`                             | `true`   | Re-check when app comes to foreground            |
-| `checkIntervalMs`           | `number`                              | Disabled | Re-check every N ms while mounted. Unset, `0` or negative values turn it off |
+| `checkIntervalMs`           | `number`                              | Disabled | Re-check every N ms while mounted and the app is in the foreground. Unset, `0` or negative values turn it off |
 | `fetchTimeoutMs`            | `number`                              | `10000`  | Give up on `fetchVersionData` after N ms and report a timeout error through `onError`. `Infinity` disables the timeout |
 | `iosAppId`                  | `string \| number`                    | From Expo config | Numeric App Store id, e.g. `"123456789"` (an `id` prefix is accepted) |
 | `androidPackage`            | `string`                              | From Expo config | Android package name, e.g. `"com.example.app"` |
@@ -149,7 +153,7 @@ Only one check runs at a time. If the mount, foreground, interval or a `manualCh
 ```typescript
 const { shouldForceUpdate, openAppStore } = useForceUpdate({
   fetchVersionData,
-  currentVersion: Constants.expoConfig?.version ?? "0.0.0",
+  currentVersion: Constants.expoConfig?.version || "",
   iosAppId: "123456789",
   androidPackage: "com.example.app",
 });
@@ -190,6 +194,7 @@ You can also call the standalone `openAppStore({ iosAppId, androidPackage, store
 
 ```typescript
 import { useForceUpdate } from "expo-app-force-update";
+import type { VersionCheckResponse } from "expo-app-force-update";
 import Constants from "expo-constants";
 
 export function FirebaseUpdateChecker() {
@@ -282,9 +287,9 @@ The package compares versions numerically, piece by piece (`1.10.0` is higher th
 
 This package requires:
 
-- `react` ^16.0.0 || ^17.0.0 || ^18.0.0
-- `react-native` ^0.60.0 || ^0.70.0 || ^0.71.0
-- `expo-constants` ^13.0.0 || ^14.0.0
+- `react` >=17.0.0
+- `react-native` >=0.65.0 (the hook relies on `AppState.addEventListener` returning a subscription with `.remove()`, which starts in 0.65)
+- `expo-constants` >=13.0.0
 
 ## License
 

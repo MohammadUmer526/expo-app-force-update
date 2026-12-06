@@ -8,7 +8,8 @@
       "Bash(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com)",
       "Bash(grep -E '^\\(react|react-test-renderer|react-dom|react-native\\)$')",
       "Bash(awk '/^## Version Comparison Logic/{f=1} /^## Peer Dependencies/{f=0} f' README.md)",
-      "Bash(grep -n -B2 -A8 'return {$' src/useForceUpdate.ts)"
+      "Bash(grep -n -B2 -A8 'return {$' src/useForceUpdate.ts)",
+      "Bash(npm test *)"
     ]
   }
 }

@@ -2,6 +2,7 @@ import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { buildStoreUrls, getMissingStoreUrlMessage } from './store';
 import type { StoreOptions } from './types';
+import { isNewerVersion } from './version';
 
 /**
  * Get the store links for the current platform.
@@ -16,42 +17,20 @@ export const getStoreUrls = (options?: StoreOptions) =>
         storeUrl: options?.storeUrl,
     });
 
-
-export const compareVersions = (a: string, b: string): -1 | 0 | 1 => {
-    const parse = (version: string): number[] =>
-        version
-            .trim()
-            .split(/[-+]/)[0]
-            .split('.')
-            .map((piece) => parseInt(piece, 10) || 0);
-
-    const partsA = parse(a);
-    const partsB = parse(b);
-    const length = Math.max(partsA.length, partsB.length);
-
-    for (let i = 0; i < length; i++) {
-        const pieceA = partsA[i] ?? 0;
-        const pieceB = partsB[i] ?? 0;
-        if (pieceA !== pieceB) {
-            return pieceA < pieceB ? -1 : 1;
-        }
-    }
-
-    return 0;
-};
-
-
+/**
+ * True only for a force update whose remote version is higher than the installed one.
+ */
 export const isUpdateRequired = (
     remoteVersion: string,
     currentVersion: string,
     isForceUpdate: boolean
 ): boolean => {
-    if (!remoteVersion || !currentVersion || !isForceUpdate) {
+    if (!isForceUpdate) {
         return false;
     }
 
     // Only force an update when the remote version is higher than the installed one
-    return compareVersions(remoteVersion, currentVersion) > 0;
+    return isNewerVersion(remoteVersion, currentVersion);
 };
 
 export const DEFAULT_FETCH_TIMEOUT_MS = 10000;
@@ -87,6 +66,16 @@ export const withTimeout = async <T>(promise: Promise<T>, ms: number): Promise<T
 };
 
 /**
+ * console.log in development only, so nothing is printed in a production build.
+ * `__DEV__` is a React Native global; the typeof check keeps this safe in Node and tests.
+ */
+export const debugLog = (...args: unknown[]): void => {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.log(...args);
+    }
+};
+
+/**
  * Open the app store. Options are optional: anything missing is read from the Expo config.
  */
 export const openAppStore = async (options?: StoreOptions): Promise<void> => {
@@ -97,18 +86,14 @@ export const openAppStore = async (options?: StoreOptions): Promise<void> => {
             await Linking.openURL(nativeUrl);
             return;
         } catch (error) {
-            console.log('Failed to open store app, falling back to web URL', error);
+            debugLog('Failed to open store app, falling back to web URL', error);
         }
     }
 
     if (webUrl) {
-        try {
-            await Linking.openURL(webUrl);
-            return;
-        } catch (error) {
-            console.log('Failed to open store', error);
-            throw error;
-        }
+        // If this fails, the rejection reaches the caller
+        await Linking.openURL(webUrl);
+        return;
     }
 
     throw new Error(getMissingStoreUrlMessage(Platform.OS));
