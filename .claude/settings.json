@@ -6,7 +6,8 @@
       "Bash(gh auth *)",
       "Bash(git credential-osxkeychain *)",
       "Bash(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com)",
-      "Bash(grep -E '^\\(react|react-test-renderer|react-dom|react-native\\)$')"
+      "Bash(grep -E '^\\(react|react-test-renderer|react-dom|react-native\\)$')",
+      "Bash(awk '/^## Version Comparison Logic/{f=1} /^## Peer Dependencies/{f=0} f' README.md)"
     ]
   }
 }

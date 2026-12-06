@@ -4,7 +4,7 @@ import { UseForceUpdateConfig, UseForceUpdateReturn } from './types';
 import { compareVersions, isUpdateRequired, openAppStore } from './utils';
 
 export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateReturn => {
-    const { checkOnAppForeground = true } = config;
+    const { checkOnAppForeground = true, checkIntervalMs } = config;
 
     // Always holds the latest config, so manualCheck can stay stable (no deps)
     // even when the caller passes inline functions that change every render.
@@ -58,16 +58,26 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
         }
     }, []);
 
+    // Only a positive, finite number enables the interval check.
+    // Unset, 0, negative, NaN and Infinity are ignored.
+    const intervalMs =
+        typeof checkIntervalMs === 'number' && Number.isFinite(checkIntervalMs) && checkIntervalMs > 0
+            ? checkIntervalMs
+            : undefined;
+
     /**
-     * Set up app lifecycle listener
+     * Check once on mount (always runs, regardless of the other options)
+     */
+    useEffect(() => {
+        manualCheck();
+    }, [manualCheck]);
+
+    /**
+     * Check every time the app returns to the foreground
      */
     useEffect(() => {
         if (!checkOnAppForeground) return;
 
-        // Check immediately on mount
-        manualCheck();
-
-        // Listen for app state changes
         const subscription = AppState.addEventListener('change', (status) => {
             if (status === 'active') {
                 manualCheck();
@@ -76,6 +86,17 @@ export const useForceUpdate = (config: UseForceUpdateConfig): UseForceUpdateRetu
 
         return () => subscription.remove();
     }, [manualCheck, checkOnAppForeground]);
+
+    /**
+     * Check every `checkIntervalMs` milliseconds while the hook is mounted
+     */
+    useEffect(() => {
+        if (intervalMs === undefined) return;
+
+        const timer = setInterval(manualCheck, intervalMs);
+
+        return () => clearInterval(timer);
+    }, [manualCheck, intervalMs]);
 
     return {
         shouldForceUpdate,

@@ -41,12 +41,14 @@ export interface UseForceUpdateConfig {
     onError?: (error: Error) => void;
 
     /**
-     * Check interval in milliseconds (default: check on app foreground only)
+     * Re-check every N milliseconds while the hook is mounted.
+     * Disabled when unset, 0, negative or not a finite number (default: disabled)
      */
     checkIntervalMs?: number;
 
     /**
-     * Whether to automatically check on app foreground (default: true)
+     * Whether to re-check each time the app returns to the foreground (default: true).
+     * The check on mount always runs, whatever this is set to.
      */
     checkOnAppForeground?: boolean;
 }

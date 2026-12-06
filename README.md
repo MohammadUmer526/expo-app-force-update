@@ -121,7 +121,10 @@ Your API should return this format:
 | `onForceUpdateDetected`     | `(data) => void`                      | Optional | Callback when force update is required           |
 | `onOptionalUpdateAvailable` | `(data) => void`                      | Optional | Callback when optional update is available       |
 | `onError`                   | `(error) => void`                     | Optional | Callback on error                                |
-| `checkOnAppForeground`      | `boolean`                             | `true`   | Auto-check when app comes to foreground          |
+| `checkOnAppForeground`      | `boolean`                             | `true`   | Re-check when app comes to foreground            |
+| `checkIntervalMs`           | `number`                              | Disabled | Re-check every N ms while mounted. Unset, `0` or negative values turn it off |
+
+A check always runs once when the hook mounts. `checkOnAppForeground` and `checkIntervalMs` only control the re-checks after that.
 
 ## Return Values
 
@@ -215,7 +218,7 @@ import type {
 
 ## Version Comparison Logic
 
-The package uses semantic versioning for comparison. It checks if the remote version differs from the current version **and** if `isForceUpdate` is true.
+The package compares versions numerically, piece by piece (`1.10.0` is higher than `1.9.0`, and `2.0` equals `2.0.0`). Suffixes such as `-beta.1` are ignored. A force update is triggered only when the remote version is **higher** than the current version **and** `isForceUpdate` is true, so a rollback to a lower remote version never forces an update.
 
 ```typescript
 // Example: Current app is 1.0.0
